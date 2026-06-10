@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Careerspage — No-Code Careers Page Builder</title>
+<meta name="description" content="Careerspage: build, brand, and publish an ATS-synced careers page in under two hours — no code." />
+
+<!-- Tailwind via CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Fonts: Inter for the app UI, Poppins for the customer's branded canvas -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&family=DM+Sans:wght@500;700&family=Merriweather:wght@700&display=swap" rel="stylesheet" />
+
+<script>
+  tailwind.config = {
+    theme: { extend: { fontFamily: { sans: ['Inter','system-ui','sans-serif'] },
+      colors: { brandui: { 600:'#4f46e5', 700:'#4338ca' } } } }
+  };
+</script>
+
+<style>
+  body { font-family: 'Inter', system-ui, sans-serif; }
+  /* The customer-branded page canvas drives everything off these CSS variables */
+  #canvas-root {
+    --brand-primary:   #FF6B6B;
+    --brand-secondary: #1A1A2E;
+    --brand-accent:    #F7F7F7;
+    --brand-font:      'Poppins';
+  }
+  .cc-font { font-family: var(--brand-font), 'Poppins', sans-serif; }
+
+  /* Selectable section affordance inside the canvas */
+  .cc-sec { position: relative; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color .15s ease; cursor: pointer; }
+  .cc-sec:hover { outline-color: rgba(79,70,229,.35); }
+  .cc-sec.is-selected { outline-color: #4f46e5; }
+  .cc-sec.is-selected::before {
+    content: attr(data-label); position: absolute; top: 0; left: 0; transform: translateY(-100%);
+    background: #4f46e5; color: #fff; font-size: 11px; font-weight: 600; padding: 2px 8px;
+    border-radius: 6px 6px 0 0; font-family: 'Inter', sans-serif; z-index: 5; white-space: nowrap;
+  }
+
+  /* Left-panel layer rows */
+  .layer-row.dragging { opacity: .4; }
+  .layer-row.drop-target { box-shadow: inset 0 2px 0 #4f46e5; }
+
+  /* Device frame transition */
+  #device-wrap { transition: max-width .35s cubic-bezier(.4,0,.2,1); }
+
+  /* Thin scrollbars in panels */
+  .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+  .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+
+  /* Toggle switch */
+  .switch { width: 38px; height: 22px; background: #cbd5e1; border-radius: 999px; position: relative; transition: background .2s; cursor: pointer; flex: none; }
+  .switch.on { background: #4f46e5; }
+  .switch::after { content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; background:#fff; border-radius:50%; transition:left .2s; }
+  .switch.on::after { left:18px; }
+
+  .toast { animation: toastIn .25s ease, toastOut .3s ease 2.5s forwards; }
+  @keyframes toastIn { from { opacity:0; transform: translateY(10px) } to { opacity:1; transform:none } }
+  @keyframes toastOut { to { opacity:0; transform: translateY(8px) } }
+  .pulse-dot { animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:.35 } }
+
+  [contenteditable]:focus { outline: 2px dashed rgba(255,255,255,.6); outline-offset: 2px; border-radius: 4px; }
+  #view-builder [contenteditable]:focus { outline-color: rgba(79,70,229,.7); }
+
+  /* Careerspage Genie */
+  .gd { width:6px; height:6px; border-radius:50%; background:#a78bfa; display:inline-block; animation:gbounce 1s infinite; }
+  .gd:nth-child(2){ animation-delay:.15s } .gd:nth-child(3){ animation-delay:.3s }
+  @keyframes gbounce { 0%,60%,100%{ transform:translateY(0); opacity:.4 } 30%{ transform:translateY(-4px); opacity:1 } }
+</style>
+</head>
+
+<body class="bg-slate-100 text-slate-800 antialiased overflow-hidden">
+
+<!-- Small-screen guard -->
+<div class="lg:hidden fixed inset-0 z-[100] bg-white flex items-center justify-center p-8 text-center">
+  <div>
+    <div class="text-4xl mb-3">🖥️</div>
+    <h2 class="text-lg font-bold text-slate-900">Best viewed on desktop</h2>
+    <p class="text-sm text-slate-500 mt-2 max-w-xs">Careerspage is a 3-panel workspace. Open this prototype on a screen ≥ 1024px wide to explore the full builder.</p>
+  </div>
+</div>
+
+<!-- ================= TOP APP BAR ================= -->
+<header class="h-14 bg-white border-b border-slate-200 flex items-center px-4 gap-3 relative z-30">
+  <!-- Brand -->
+  <div class="flex items-center gap-2 pr-3">
+    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 grid place-items-center text-white shadow-sm">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 7l9-4 9 4-9 4-9-4z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="leading-tight">
+      <div class="font-bold text-slate-900 text-[15px]">Careerspage</div>
+      <div class="text-[10px] text-slate-400 -mt-0.5">No-Code Careers Builder</div>
+    </div>
+  </div>
+
+  <!-- Primary nav -->
+  <nav class="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+    <button data-nav="builder"   onclick="setView('builder')"   class="nav-tab px-3 py-1.5 rounded-md text-sm font-medium">Builder</button>
+    <button data-nav="assets" onclick="setView('assets')" class="nav-tab px-3 py-1.5 rounded-md text-sm font-medium">Brand Assets</button>
+    <button data-nav="analytics" onclick="setView('analytics')" class="nav-tab px-3 py-1.5 rounded-md text-sm font-medium">Analytics</button>
+  </nav>
+
+  <div class="flex-1"></div>
+
+  <!-- Sync status -->
+  <div class="hidden xl:flex items-center gap-2 text-xs text-slate-500 mr-1 px-2.5 py-1.5 bg-emerald-50 rounded-full border border-emerald-100">
+    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot"></span>
+    <span class="text-emerald-700 font-medium">ManatalHR synced · 2 min ago</span>
+  </div>
+
+  <span id="save-state" class="text-xs text-slate-400 mr-1">All changes saved</span>
+  <button onclick="toast('👁  Opening live preview in a new tab…')" class="px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Preview</button>
+  <button onclick="openPublish()" class="px-4 py-1.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm flex items-center gap-1.5">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 19V6M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Publish
+  </button>
+  <img src="https://i.pravatar.cc/72?img=47" alt="Priya Sharma" class="w-8 h-8 rounded-full ml-1 ring-2 ring-white shadow" />
+</header>
+
+<!-- ============================================================= -->
+<!-- VIEW: BUILDER (the 3-panel hero)                              -->
+<!-- ============================================================= -->
+<main id="view-builder" class="flex" style="height: calc(100vh - 56px);">
+
+  <!-- LEFT PANEL — Sections -->
+  <aside class="w-72 bg-white border-r border-slate-200 flex flex-col">
+    <div class="flex-1 min-h-0 overflow-y-auto scroll-thin">
+      <div class="px-4 pt-4 pb-2">
+        <h2 class="text-xs font-semibold tracking-wider text-slate-400 uppercase">On this page</h2>
+        <p class="text-[11px] text-slate-400 mt-0.5">Drag to reorder · click to edit</p>
+      </div>
+      <ul id="layer-list" class="px-2 space-y-1"></ul>
+
+      <div class="px-4 pt-4 pb-2 border-t border-slate-100 mt-2">
+        <h2 class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Add a section</h2>
+      </div>
+      <div id="library" class="px-2 pb-2 grid grid-cols-2 gap-1.5"></div>
+
+      <!-- Add a new section by Genie -->
+      <div class="mx-3 mb-4 mt-2 rounded-xl overflow-hidden border border-violet-200 shadow-sm">
+        <div class="px-3 py-2.5 bg-gradient-to-r from-violet-600 to-fuchsia-600 flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-white/20 grid place-items-center text-white text-sm">✨</span>
+          <div class="leading-tight">
+            <div class="text-white font-bold text-[12.5px]">Add a new section by Genie</div>
+            <div class="text-violet-100 text-[10px]">Describe it — Genie builds it</div>
+          </div>
+        </div>
+        <div class="bg-violet-50/60 p-2.5">
+          <div id="genie-build-log" class="space-y-1.5 mb-2 max-h-44 overflow-y-auto scroll-thin"></div>
+          <div class="flex items-end gap-1.5 bg-white rounded-lg border border-violet-200 px-2 py-1.5 focus-within:ring-2 focus-within:ring-violet-300">
+            <textarea id="genie-build-input" rows="2" placeholder="e.g. A candidate FAQ about remote work &amp; benefits"
+              onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();genieBuild();}"
+              class="flex-1 bg-transparent resize-none outline-none text-[12px] text-slate-700 placeholder-slate-400 leading-snug"></textarea>
+            <button onclick="genieBuild()" title="Generate section" class="w-7 h-7 flex-none grid place-items-center rounded-md bg-gradient-to-br from-violet-600 to-fuchsia-600 hover:opacity-90 text-white">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-1 mt-1.5">
+            <button onclick="genieBuild('Our hiring process in 4 steps')" class="text-[10px] text-violet-700 bg-white border border-violet-200 rounded-full px-2 py-0.5 hover:bg-violet-100">Hiring process</button>
+            <button onclick="genieBuild('Why join us — our top perks')" class="text-[10px] text-violet-700 bg-white border border-violet-200 rounded-full px-2 py-0.5 hover:bg-violet-100">Perks</button>
+            <button onclick="genieBuild('Candidate FAQ')" class="text-[10px] text-violet-700 bg-white border border-violet-200 rounded-full px-2 py-0.5 hover:bg-violet-100">FAQ</button>
+            <button onclick="genieBuild('Acme by the numbers')" class="text-[10px] text-violet-700 bg-white border border-violet-200 rounded-full px-2 py-0.5 hover:bg-violet-100">Stats</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER — Canvas -->
+  <section class="flex-1 flex flex-col bg-slate-100 min-w-0">
+    <!-- Canvas toolbar -->
+    <div class="h-11 flex items-center px-4 gap-3 border-b border-slate-200 bg-white/70 backdrop-blur">
+      <div class="flex items-center gap-1.5">
+        <span class="w-3 h-3 rounded-full bg-red-400"></span>
+        <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+        <span class="w-3 h-3 rounded-full bg-emerald-400"></span>
+      </div>
+      <div class="flex-1 flex justify-center">
+        <div class="flex items-center gap-2 text-xs text-slate-500 bg-slate-100 rounded-md px-3 py-1 border border-slate-200">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><rect x="4" y="9" width="16" height="11" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 9V6a4 4 0 018 0v3" stroke="currentColor" stroke-width="2"/></svg>
+          acmecorp.careerspage.io
+        </div>
+      </div>
+      <!-- Device toggle -->
+      <div class="flex items-center gap-0.5 bg-slate-100 rounded-md p-0.5 border border-slate-200">
+        <button data-device="desktop" onclick="setDevice('desktop')" class="device-btn p-1.5 rounded" title="Desktop">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="12" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button data-device="tablet" onclick="setDevice('tablet')" class="device-btn p-1.5 rounded" title="Tablet">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="3" width="14" height="18" rx="2" stroke="currentColor" stroke-width="2"/><path d="M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button data-device="mobile" onclick="setDevice('mobile')" class="device-btn p-1.5 rounded" title="Mobile">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="7" y="2" width="10" height="20" rx="2" stroke="currentColor" stroke-width="2"/><path d="M11 18h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Scroll area -->
+    <div class="flex-1 overflow-y-auto scroll-thin p-6">
+      <div id="device-wrap" class="mx-auto bg-white rounded-xl shadow-xl ring-1 ring-slate-200 overflow-hidden" style="max-width: 100%;">
+        <div id="canvas-root" class="cc-font"></div>
+      </div>
+      <p class="text-center text-[11px] text-slate-400 mt-4">This is a live preview — click any section to edit it in the right panel.</p>
+    </div>
+  </section>
+
+  <!-- RIGHT PANEL — Settings -->
+  <aside class="w-80 bg-white border-l border-slate-200 flex flex-col">
+    <!-- Persistent Brand Kit card (the "wow" — always reachable) -->
+    <div class="p-4 border-b border-slate-100">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Brand Kit</h2>
+        <span class="text-[10px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full font-medium">Applies to all sections</span>
+      </div>
+
+      <!-- Presets -->
+      <div class="flex gap-2 mt-3">
+        <button onclick="applyPreset('#FF6B6B','#1A1A2E','#F7F7F7')" class="flex-1 h-7 rounded-md overflow-hidden flex ring-1 ring-slate-200" title="Coral (Acme)"><span class="flex-1" style="background:#FF6B6B"></span><span class="flex-1" style="background:#1A1A2E"></span></button>
+        <button onclick="applyPreset('#2563EB','#0F172A','#F1F5F9')" class="flex-1 h-7 rounded-md overflow-hidden flex ring-1 ring-slate-200" title="Corporate Blue"><span class="flex-1" style="background:#2563EB"></span><span class="flex-1" style="background:#0F172A"></span></button>
+        <button onclick="applyPreset('#059669','#064E3B','#ECFDF5')" class="flex-1 h-7 rounded-md overflow-hidden flex ring-1 ring-slate-200" title="Evergreen"><span class="flex-1" style="background:#059669"></span><span class="flex-1" style="background:#064E3B"></span></button>
+        <button onclick="applyPreset('#7C3AED','#2E1065','#F5F3FF')" class="flex-1 h-7 rounded-md overflow-hidden flex ring-1 ring-slate-200" title="Violet"><span class="flex-1" style="background:#7C3AED"></span><span class="flex-1" style="background:#2E1065"></span></button>
+      </div>
+
+      <!-- Color pickers -->
+      <div class="mt-3 space-y-2">
+        <label class="flex items-center justify-between text-sm">
+          <span class="text-slate-600">Primary</span>
+          <span class="flex items-center gap-2">
+            <input id="hex-primary" type="text" value="#FF6B6B" onchange="setBrand('primary', this.value)" class="w-20 text-xs font-mono px-2 py-1 border border-slate-200 rounded text-right" />
+            <input type="color" value="#FF6B6B" oninput="setBrand('primary', this.value)" class="w-7 h-7 rounded border border-slate-200 cursor-pointer" />
+          </span>
+        </label>
+        <label class="flex items-center justify-between text-sm">
+          <span class="text-slate-600">Secondary</span>
+          <span class="flex items-center gap-2">
+            <input id="hex-secondary" type="text" value="#1A1A2E" onchange="setBrand('secondary', this.value)" class="w-20 text-xs font-mono px-2 py-1 border border-slate-200 rounded text-right" />
+            <input type="color" value="#1A1A2E" oninput="setBrand('secondary', this.value)" class="w-7 h-7 rounded border border-slate-200 cursor-pointer" />
+          </span>
+        </label>
+        <label class="flex items-center justify-between text-sm">
+          <span class="text-slate-600">Accent</span>
+          <span class="flex items-center gap-2">
+            <input id="hex-accent" type="text" value="#F7F7F7" onchange="setBrand('accent', this.value)" class="w-20 text-xs font-mono px-2 py-1 border border-slate-200 rounded text-right" />
+            <input type="color" value="#F7F7F7" oninput="setBrand('accent', this.value)" class="w-7 h-7 rounded border border-slate-200 cursor-pointer" />
+          </span>
+        </label>
+      </div>
+
+      <!-- Font pairing -->
+      <label class="block mt-3 text-sm">
+        <span class="text-slate-600">Font pairing</span>
+        <select onchange="setFont(this.value)" class="mt-1 w-full text-sm px-2 py-1.5 border border-slate-200 rounded-lg bg-white">
+          <option value="Poppins">Poppins — Warm &amp; Approachable</option>
+          <option value="Inter">Inter — Modern Professional</option>
+          <option value="DM Sans">DM Sans — Premium Brand</option>
+          <option value="Merriweather">Merriweather — Editorial</option>
+        </select>
+      </label>
+      <p class="text-[11px] text-slate-400 mt-2">💡 Change a color and watch the whole page re-skin instantly.</p>
+    </div>
+
+    <!-- Section-specific settings -->
+    <div class="px-4 pt-4 pb-1 flex items-center justify-between">
+      <h2 class="text-xs font-semibold tracking-wider text-slate-400 uppercase">Section settings</h2>
+    </div>
+    <div id="settings-body" class="px-4 pb-6 overflow-y-auto scroll-thin space-y-3"></div>
+  </aside>
+</main>
+
+<!-- ============================================================= -->
+<!-- VIEW: BRAND ASSETS                                            -->
+<!-- ============================================================= -->
+<section id="view-assets" class="hidden overflow-y-auto scroll-thin" style="height: calc(100vh - 56px);">
+  <div class="max-w-6xl mx-auto px-8 py-10">
+    <h1 class="text-2xl font-bold text-slate-900">Brand Assets</h1>
+    <p class="text-slate-500 mb-8">Your logo, colors, fonts, and image library — applied across every page you build.</p>
+    <div id="assets-body" class="space-y-6"></div>
+  </div>
+</section>
+
+<!-- ============================================================= -->
+<!-- VIEW: ANALYTICS                                              -->
+<!-- ============================================================= -->
+<section id="view-analytics" class="hidden" style="height: calc(100vh - 56px);">
+  <div class="flex h-full">
+   <div class="flex-1 overflow-y-auto scroll-thin">
+    <div class="max-w-5xl mx-auto px-8 py-10">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">Analytics</h1>
+        <p class="text-slate-500">acmecorp.careerspage.io · prove the ROI to your boss.</p>
+      </div>
+      <div class="flex gap-2">
+        <span class="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-600">Last 30 days ▾</span>
+        <button onclick="exportCSV()" class="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 flex items-center gap-1.5">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Export CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white rounded-xl border border-slate-200 p-5">
+        <div class="text-3xl font-bold text-slate-900">12,400</div>
+        <div class="text-sm text-slate-500 mt-1">Page views</div>
+        <div class="text-xs text-emerald-600 mt-2 font-medium">▲ 18% vs. last period</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-5">
+        <div class="text-3xl font-bold text-slate-900">847</div>
+        <div class="text-sm text-slate-500 mt-1">Apply clicks</div>
+        <div class="text-xs text-emerald-600 mt-2 font-medium">▲ 9% vs. last period</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-5">
+        <div class="text-3xl font-bold text-slate-900">23.4%</div>
+        <div class="text-sm text-slate-500 mt-1">Apply CTR</div>
+        <div class="text-xs text-emerald-600 mt-2 font-medium">▲ 2.1pts vs. last period</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-5">
+        <div class="text-3xl font-bold text-slate-900">LinkedIn</div>
+        <div class="text-sm text-slate-500 mt-1">Top traffic source</div>
+        <div class="text-xs text-slate-400 mt-2 font-medium">41% of all sessions</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Views over time -->
+      <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
+        <h3 class="font-semibold text-slate-800 mb-4">Page views over time</h3>
+        <div id="spark" class="flex items-end gap-1 h-40"></div>
+      </div>
+      <!-- Funnel -->
+      <div class="bg-white rounded-xl border border-slate-200 p-5">
+        <h3 class="font-semibold text-slate-800 mb-4">Conversion funnel</h3>
+        <div class="space-y-3 text-sm">
+          <div><div class="flex justify-between mb-1"><span>Page views</span><span class="font-semibold">12,400</span></div><div class="h-3 rounded bg-indigo-600" style="width:100%"></div></div>
+          <div><div class="flex justify-between mb-1"><span>Job clicks <span class="text-slate-400">(66%)</span></span><span class="font-semibold">8,200</span></div><div class="h-3 rounded bg-indigo-500" style="width:66%"></div></div>
+          <div><div class="flex justify-between mb-1"><span>Form starts <span class="text-slate-400">(50%)</span></span><span class="font-semibold">4,100</span></div><div class="h-3 rounded bg-indigo-400" style="width:33%"></div></div>
+          <div><div class="flex justify-between mb-1"><span>Submissions <span class="text-slate-400">(71%)</span></span><span class="font-semibold">2,900</span></div><div class="h-3 rounded bg-indigo-300" style="width:23%"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top roles -->
+    <div class="bg-white rounded-xl border border-slate-200 mt-6 overflow-hidden">
+      <h3 class="font-semibold text-slate-800 p-5 pb-3">Top performing roles</h3>
+      <table class="w-full text-sm">
+        <thead class="text-slate-400 text-left border-y border-slate-100 bg-slate-50">
+          <tr><th class="py-2 px-5 font-medium">Role</th><th class="py-2 px-5 font-medium">Views</th><th class="py-2 px-5 font-medium">Clicks</th><th class="py-2 px-5 font-medium">Apply rate</th></tr>
+        </thead>
+        <tbody id="roles-table" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+    </div>
+   </div>
+
+   <!-- Careerspage Genie — text-to-SQL analytics assistant -->
+   <aside id="genie" class="w-[380px] flex-none border-l border-slate-200 bg-slate-50 flex flex-col">
+     <div class="px-4 py-3 border-b border-slate-200 bg-white flex items-center gap-3">
+       <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 grid place-items-center text-white text-lg shadow-sm">🧞</div>
+       <div class="leading-tight">
+         <div class="font-bold text-slate-900 text-sm flex items-center gap-1.5">Careerspage Genie
+           <span class="text-[9px] font-bold tracking-wide text-violet-700 bg-violet-100 px-1.5 py-0.5 rounded">BETA</span></div>
+         <div class="text-[11px] text-slate-400">Ask your analytics in plain English</div>
+       </div>
+     </div>
+     <div id="genie-messages" class="flex-1 overflow-y-auto scroll-thin p-4 space-y-3"></div>
+     <div class="p-3 border-t border-slate-200 bg-white">
+       <div class="flex items-end gap-2 bg-slate-100 rounded-xl px-3 py-2 focus-within:ring-2 focus-within:ring-violet-300">
+         <textarea id="genie-input" rows="1" placeholder="e.g. Which role converts best?"
+           oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,96)+'px'"
+           onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();genieSend();}"
+           class="flex-1 bg-transparent resize-none outline-none text-sm text-slate-700 placeholder-slate-400 leading-snug"></textarea>
+         <button onclick="genieSend()" title="Ask Genie" class="w-8 h-8 flex-none grid place-items-center rounded-lg bg-violet-600 hover:bg-violet-700 text-white">
+           <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+         </button>
+       </div>
+       <div class="text-[10px] text-slate-400 mt-1.5 text-center">Genie writes &amp; runs SQL on your analytics — verify important numbers.</div>
+     </div>
+   </aside>
+  </div>
+</section>
+
+<!-- ============================================================= -->
+<!-- PUBLISH MODAL                                                 -->
+<!-- ============================================================= -->
+<div id="publish-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+    <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+      <h2 class="text-lg font-bold text-slate-900">Publish settings</h2>
+      <button onclick="closePublish()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
+    </div>
+    <div class="p-6 space-y-5">
+      <div>
+        <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Careerspage URL</label>
+        <div class="flex items-center gap-2 mt-1.5">
+          <div class="flex-1 flex items-center gap-2 px-3 py-2 bg-emerald-50 border border-emerald-100 rounded-lg text-sm">
+            <span class="text-emerald-600">✓</span><span class="text-emerald-800 font-medium">acmecorp.careerspage.io</span>
+          </div>
+          <button onclick="toast('🔗 Link copied to clipboard')" class="px-3 py-2 text-sm border border-slate-200 rounded-lg hover:bg-slate-50">Copy</button>
+        </div>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Custom domain (optional)</label>
+        <div class="flex items-center gap-2 mt-1.5">
+          <input type="text" value="careers.acmecorp.com" class="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm" />
+          <button onclick="toast('🔍 Verifying CNAME…')" class="px-3 py-2 text-sm border border-slate-200 rounded-lg hover:bg-slate-50">Verify</button>
+        </div>
+        <p class="text-xs text-amber-600 mt-1.5">🟡 Pending DNS · add CNAME → acmecorp.careerspage.io</p>
+      </div>
+      <div class="flex items-center justify-between py-2 border-y border-slate-100">
+        <span class="text-sm text-slate-600">SSL certificate</span>
+        <span class="text-sm text-emerald-600 font-medium">✓ Auto-provisioned</span>
+      </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Page status</label>
+        <div class="flex gap-2 mt-2">
+          <button id="status-draft" onclick="setStatus('draft')" class="flex-1 py-2 rounded-lg border text-sm font-medium">Draft</button>
+          <button id="status-live" onclick="setStatus('live')" class="flex-1 py-2 rounded-lg border text-sm font-medium">● Live</button>
+        </div>
+      </div>
+      <button onclick="publishNow()" class="w-full py-2.5 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700 shadow-sm">↑ Publish now</button>
+      <p class="text-center text-xs text-slate-400">Last published: Today at 11:42 AM by Priya Sharma</p>
+    </div>
+  </div>
+</div>
+
+<!-- Toast host -->
+<div id="toast-host" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] space-y-2 flex flex-col items-center"></div>
+
+<script>
+/* ============================================================
+   STATE
+   ============================================================ */
+const state = {
+  view: 'builder',
+  device: 'desktop',
+  selected: 'hero',
+  status: 'live',
+  brand: { primary:'#FF6B6B', secondary:'#1A1A2E', accent:'#F7F7F7', font:'Poppins' },
+  hidden: {},
+  sections: ['hero','jobs','culture','benefits','cta'],
+  content: {
+    hero: {
+      headline: "Build what's next at Acme Corp",
+      subline:  "We're a team of curious builders shipping products used by millions. Come help us write the next chapter.",
+      cta: "View open roles",
+      image: "https://images.unsplash.com/photo-1521737604893-d14cc237f11d?w=1200&q=80"
+    },
+    about:        { title: "About Acme Corp", image: "https://images.unsplash.com/photo-1497366216548-37526070297c?w=700&q=80" },
+    culture:      { title: "Life at Acme", images: [
+                      "https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=600&q=80",
+                      "https://images.unsplash.com/photo-1600880292203-757bb62b4baf?w=600&q=80",
+                      "https://images.unsplash.com/photo-1531482615713-2afd69097998?w=600&q=80" ] },
+    benefits:     { title: "Why you'll love it here" },
+    team:         { title: "Meet the team", images: [
+                      "https://i.pravatar.cc/120?img=11","https://i.pravatar.cc/120?img=12","https://i.pravatar.cc/120?img=5",
+                      "https://i.pravatar.cc/120?img=32","https://i.pravatar.cc/120?img=47","https://i.pravatar.cc/120?img=68" ] },
+    testimonials: { title: "What our people say" },
+    cta:          { headline: "Don't see your role?", cta: "Join our talent network" }
+  }
+};
+
+const CATALOG = {
+  hero:         { label:'Hero',         icon:'✦' },
+  jobs:         { label:'Job Listings', icon:'≣' },
+  about:        { label:'About Us',     icon:'ⓘ' },
+  culture:      { label:'Culture',      icon:'❤' },
+  benefits:     { label:'Benefits',     icon:'✪' },
+  team:         { label:'Team Grid',    icon:'☺' },
+  testimonials: { label:'Testimonials', icon:'❝' },
+  cta:          { label:'CTA Block',    icon:'➤' }
+};
+
+const JOBS = [
+  { title:'Senior Product Manager', dept:'Product',     loc:'London',   type:'Full-time', age:'3 days ago',  star:true },
+  { title:'Frontend Engineer',      dept:'Engineering', loc:'Remote',   type:'Full-time', age:'1 week ago' },
+  { title:'Data Analyst',           dept:'Data',        loc:'New York', type:'Contract',  age:'2 weeks ago' },
+  { title:'Product Designer',       dept:'Design',      loc:'Berlin',   type:'Full-time', age:'4 days ago' }
+];
+
+const ROLES = [
+  ['Senior Product Manager', 3400, 890, '26.2%'],
+  ['Frontend Engineer',      2100, 480, '22.9%'],
+  ['Data Analyst',           1800, 310, '17.2%'],
+  ['Product Designer',       1500, 360, '24.0%']
+];
+
+const TEMPLATES = [
+  { name:'Minimal Clean',  tag:'Startup',     order:['hero','jobs','culture','cta'] },
+  { name:'Bold Visual',    tag:'Consumer',    order:['hero','culture','jobs','benefits','cta'] },
+  { name:'Corporate',      tag:'Enterprise',  order:['hero','about','jobs','benefits','cta'] },
+  { name:'Warm Startup',   tag:'Series A/B',  order:['hero','jobs','team','culture','cta'] },
+  { name:'Tech Focus',     tag:'Engineering', order:['hero','jobs','benefits','testimonials','cta'] },
+  { name:'Creative',       tag:'Agency',      order:['hero','culture','team','jobs','cta'] }
+];
+
+/* ============================================================
+   BRAND
+   ============================================================ */
+function applyBrand() {
+  const r = document.getElementById('canvas-root');
+  r.style.setProperty('--brand-primary',   state.brand.primary);
+  r.style.setProperty('--brand-secondary', state.brand.secondary);
+  r.style.setProperty('--brand-accent',    state.brand.accent);
+  r.style.setProperty('--brand-font',      state.brand.font);
+}
+function setBrand(key, val) {
+  state.brand[key] = val;
+  applyBrand();
+  const hx = document.getElementById('hex-' + key);
+  if (hx) hx.value = val;
+  const bx = document.getElementById('ba-hex-' + key);
+  if (bx) bx.value = val;
+  flashSaved();
+}
+function applyPreset(p, s, a) {
+  state.brand.primary = p; state.brand.secondary = s; state.brand.accent = a;
+  applyBrand();
+  document.getElementById('hex-primary').value = p;
+  document.getElementById('hex-secondary').value = s;
+  document.getElementById('hex-accent').value = a;
+  document.querySelectorAll('input[type=color]').forEach((el,i) => { el.value = [p,s,a][i] || el.value; });
+  if (state.view === 'assets') renderAssets();
+  toast('🎨 Brand applied to every section');
+}
+function setFont(f) { state.brand.font = f; applyBrand(); if (state.view === 'assets') renderAssets(); flashSaved(); }
+
+/* ============================================================
+   CANVAS RENDER
+   ============================================================ */
+function wrap(id, inner) {
+  const sel = state.selected === id ? ' is-selected' : '';
+  return `<div class="cc-sec${sel}" data-id="${id}" data-label="${CATALOG[id].label}" onclick="selectSection('${id}')">${inner}</div>`;
+}
+
+function renderHero() {
+  const c = state.content.hero;
+  return wrap('hero', `
+    <div style="position:relative; min-height:340px; display:flex; align-items:center; padding:56px 48px;
+                background:
+                  linear-gradient(110deg, color-mix(in srgb, var(--brand-secondary) 88%, transparent), color-mix(in srgb, var(--brand-secondary) 55%, transparent)),
+                  url('${c.image}') center/cover;">
+      <div style="max-width:640px; color:#fff;">
+        <div style="display:inline-block; padding:5px 12px; border-radius:999px; font-size:12px; font-weight:600; letter-spacing:.04em;
+                    background:var(--brand-primary); color:#fff; margin-bottom:18px;">WE'RE HIRING · 12 OPEN ROLES</div>
+        <h1 id="hero-headline" contenteditable="true" oninput="syncText('hero','headline',this)"
+            style="font-family:var(--brand-font),sans-serif; font-weight:800; font-size:42px; line-height:1.1; margin:0 0 16px;">${c.headline}</h1>
+        <p id="hero-subline" contenteditable="true" oninput="syncText('hero','subline',this)"
+           style="font-size:17px; line-height:1.5; opacity:.92; margin:0 0 28px; max-width:520px;">${c.subline}</p>
+        <span id="hero-cta" contenteditable="true" oninput="syncText('hero','cta',this)"
+              style="display:inline-block; background:var(--brand-primary); color:#fff; font-weight:700; font-size:15px;
+                     padding:14px 28px; border-radius:10px; box-shadow:0 8px 20px rgba(0,0,0,.25);">${c.cta}</span>
+      </div>
+    </div>`);
+}
+
+function renderJobs() {
+  const cards = JOBS.map(j => `
+    <div style="border:1px solid #e5e7eb; border-radius:12px; padding:18px 20px; display:flex; align-items:center; gap:16px; background:#fff;">
+      <div style="flex:1;">
+        <div style="font-weight:700; font-size:16px; color:var(--brand-secondary); display:flex; align-items:center; gap:8px;">
+          ${j.star ? '<span style="color:var(--brand-primary)">★</span>' : ''}${j.title}
+        </div>
+        <div style="font-size:13px; color:#6b7280; margin-top:4px;">${j.type} · ${j.dept} · 📍 ${j.loc} · Posted ${j.age}</div>
+      </div>
+      <span style="background:var(--brand-primary); color:#fff; font-weight:600; font-size:13px; padding:9px 18px; border-radius:8px; white-space:nowrap;">Apply →</span>
+    </div>`).join('');
+  return wrap('jobs', `
+    <div style="padding:48px; background:#fff;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+        <h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:var(--brand-secondary); margin:0;">Open roles</h2>
+        <span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#059669; background:#ecfdf5; padding:5px 12px; border-radius:999px;">
+          <span style="width:7px;height:7px;border-radius:50%;background:#10b981" class="pulse-dot"></span> Synced from ManatalHR · 2 min ago
+        </span>
+      </div>
+      <p style="color:#6b7280; font-size:14px; margin:0 0 20px;">Live from your ATS — no manual updates, ever.</p>
+      <div style="display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap;">
+        ${['All departments','All locations','Full-time'].map(f=>`<span style="font-size:13px; color:#374151; border:1px solid #e5e7eb; border-radius:8px; padding:6px 14px; background:var(--brand-accent)">${f} ▾</span>`).join('')}
+      </div>
+      <div style="display:flex; flex-direction:column; gap:12px;">${cards}</div>
+      <div style="text-align:center; margin-top:22px;">
+        <span style="color:var(--brand-primary); font-weight:600; font-size:14px;">View all 12 roles →</span>
+      </div>
+    </div>`);
+}
+
+function renderCulture() {
+  const imgs = state.content.culture.images;
+  return wrap('culture', `
+    <div style="padding:48px; background:var(--brand-accent);">
+      <h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:var(--brand-secondary); margin:0 0 6px;">${state.content.culture.title}</h2>
+      <p style="color:#6b7280; font-size:14px; margin:0 0 22px;">Real people, real work, real impact.</p>
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px;">
+        ${imgs.map(src=>`<div style="height:150px; border-radius:12px; background:url('${src}') center/cover; box-shadow:0 4px 12px rgba(0,0,0,.08);"></div>`).join('')}
+      </div>
+    </div>`);
+}
+
+function renderBenefits() {
+  const items = [['🩺','Health & wellness','100% covered medical, dental & vision'],['🏠','Remote-first','Work from anywhere, async by default'],['📚','Learning budget','$2,500/yr for courses & conferences'],['📈','Equity for all','Every employee is an owner']];
+  return wrap('benefits', `
+    <div style="padding:48px; background:#fff;">
+      <h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:var(--brand-secondary); margin:0 0 22px;">${state.content.benefits.title}</h2>
+      <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:16px;">
+        ${items.map(([i,t,d])=>`<div style="border:1px solid #eef0f2; border-radius:12px; padding:20px; background:var(--brand-accent);">
+          <div style="font-size:26px; margin-bottom:8px;">${i}</div>
+          <div style="font-weight:700; color:var(--brand-secondary); font-size:15px;">${t}</div>
+          <div style="color:#6b7280; font-size:13px; margin-top:3px;">${d}</div></div>`).join('')}
+      </div>
+    </div>`);
+}
+
+function renderAbout() {
+  return wrap('about', `
+    <div style="padding:48px; background:#fff; display:grid; grid-template-columns:1.2fr 1fr; gap:32px; align-items:center;">
+      <div>
+        <h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:var(--brand-secondary); margin:0 0 12px;">${state.content.about.title}</h2>
+        <p style="color:#4b5563; font-size:15px; line-height:1.6;">Founded in 2018, Acme Corp builds tools that help teams do their best work. We're 600 people across 14 countries, united by craft, curiosity, and care for our customers.</p>
+        <div style="display:flex; gap:28px; margin-top:20px;">
+          <div><div style="font-size:26px; font-weight:800; color:var(--brand-primary);">600+</div><div style="font-size:12px; color:#6b7280;">Team members</div></div>
+          <div><div style="font-size:26px; font-weight:800; color:var(--brand-primary);">14</div><div style="font-size:12px; color:#6b7280;">Countries</div></div>
+          <div><div style="font-size:26px; font-weight:800; color:var(--brand-primary);">4.8★</div><div style="font-size:12px; color:#6b7280;">Glassdoor</div></div>
+        </div>
+      </div>
+      <div style="height:200px; border-radius:14px; background:url('${state.content.about.image}') center/cover;"></div>
+    </div>`);
+}
+
+function renderTeam() {
+  const av = state.content.team.images;
+  return wrap('team', `
+    <div style="padding:48px; background:var(--brand-accent);">
+      <h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:var(--brand-secondary); margin:0 0 22px;">${state.content.team.title}</h2>
+      <div style="display:grid; grid-template-columns:repeat(6,1fr); gap:14px;">
+        ${av.map(src=>`<div style="text-align:center;"><div style="width:100%; aspect-ratio:1; border-radius:50%; background:url('${src}') center/cover; box-shadow:0 4px 10px rgba(0,0,0,.1);"></div></div>`).join('')}
+      </div>
+    </div>`);
+}
+
+function renderTestimonials() {
+  return wrap('testimonials', `
+    <div style="padding:48px; background:#fff;">
+      <h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:var(--brand-secondary); margin:0 0 22px;">${state.content.testimonials.title}</h2>
+      <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:16px;">
+        ${[['“Best decision I made for my career. The team genuinely cares.”','Maya R. · Engineering'],['“Real ownership from day one, and the growth budget is no joke.”','Daniel K. · Product']].map(([q,a])=>`
+          <div style="border-left:4px solid var(--brand-primary); background:var(--brand-accent); border-radius:0 12px 12px 0; padding:20px 22px;">
+            <p style="font-size:15px; color:var(--brand-secondary); font-style:italic; margin:0 0 10px;">${q}</p>
+            <div style="font-size:13px; color:#6b7280; font-weight:600;">${a}</div></div>`).join('')}
+      </div>
+    </div>`);
+}
+
+function renderCta() {
+  const c = state.content.cta;
+  return wrap('cta', `
+    <div style="padding:56px 48px; text-align:center; background:var(--brand-secondary);">
+      <h2 id="cta-headline" contenteditable="true" oninput="syncText('cta','headline',this)"
+          style="font-family:var(--brand-font),sans-serif; font-weight:800; font-size:30px; color:#fff; margin:0 0 10px;">${c.headline}</h2>
+      <p style="color:rgba(255,255,255,.7); font-size:15px; margin:0 0 24px;">Tell us about yourself and we'll reach out when something fits.</p>
+      <span id="cta-cta" contenteditable="true" oninput="syncText('cta','cta',this)"
+            style="display:inline-block; background:var(--brand-primary); color:#fff; font-weight:700; font-size:15px; padding:14px 30px; border-radius:10px;">${c.cta}</span>
+    </div>`);
+}
+
+const RENDERERS = { hero:renderHero, jobs:renderJobs, culture:renderCulture, benefits:renderBenefits, about:renderAbout, team:renderTeam, testimonials:renderTestimonials, cta:renderCta };
+
+function renderCanvas() {
+  const html = state.sections.filter(id => !state.hidden[id]).map(id => RENDERERS[id]()).join('');
+  const footer = `<div style="padding:20px; text-align:center; background:#fff; border-top:1px solid #eee;">
+      <span style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#9ca3af;">⚡ Powered by Manatal</span></div>`;
+  document.getElementById('canvas-root').innerHTML = html + footer;
+}
+
+/* ============================================================
+   TEXT SYNC (canvas <-> settings, no full re-render)
+   ============================================================ */
+function syncText(type, field, el) {
+  state.content[type][field] = el.innerText;
+  const input = document.getElementById('set-' + type + '-' + field);
+  if (input && input.value !== el.innerText) input.value = el.innerText;
+  flashSaved();
+}
+function updateText(type, field, val) {
+  state.content[type][field] = val;
+  const node = document.getElementById(type + '-' + field);
+  if (node) node.innerText = val;
+  flashSaved();
+}
+
+/* ============================================================
+   LEFT PANEL — layers + library
+   ============================================================ */
+function renderSectionList() {
+  const ul = document.getElementById('layer-list');
+  ul.innerHTML = state.sections.map(id => {
+    const active = state.selected === id ? 'bg-indigo-50 ring-1 ring-indigo-200' : 'hover:bg-slate-50';
+    const hidden = state.hidden[id];
+    return `<li draggable="true" data-id="${id}"
+        class="layer-row group flex items-center gap-2 px-2 py-2 rounded-lg cursor-grab ${active}"
+        onclick="selectSection('${id}')">
+        <span class="text-slate-300 group-hover:text-slate-400 select-none">⋮⋮</span>
+        <span class="w-6 h-6 grid place-items-center rounded bg-slate-100 text-slate-500 text-xs">${CATALOG[id].icon}</span>
+        <span class="flex-1 text-sm font-medium ${hidden?'text-slate-300 line-through':'text-slate-700'}">${CATALOG[id].label}</span>
+        <button onclick="event.stopPropagation(); toggleVisible('${id}')" class="text-slate-300 hover:text-slate-600" title="Show/hide">
+          ${hidden ? '🚫' : '👁'}
+        </button>
+      </li>`;
+  }).join('');
+  attachDrag();
+}
+function renderLibrary() {
+  document.getElementById('library').innerHTML = Object.keys(CATALOG).map(id => `
+    <button onclick="addSection('${id}')" class="flex flex-col items-center gap-1 p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition">
+      <span class="text-lg">${CATALOG[id].icon}</span>
+      <span class="text-[11px] font-medium text-slate-600">${CATALOG[id].label}</span>
+    </button>`).join('');
+}
+
+function addSection(id) {
+  state.sections.push(id);
+  state.hidden[id] = false;
+  state.selected = id;
+  renderCanvas(); renderSectionList(); renderSettings();
+  // scroll new section into view
+  const node = document.querySelector(`.cc-sec[data-id="${id}"]`);
+  if (node) node.scrollIntoView({ behavior:'smooth', block:'center' });
+  toast(`➕ Added “${CATALOG[id].label}” section`);
+}
+function toggleVisible(id) {
+  state.hidden[id] = !state.hidden[id];
+  renderCanvas(); renderSectionList();
+  flashSaved();
+}
+function removeSection(id) {
+  state.sections = state.sections.filter(s => s !== id);
+  if (state.selected === id) state.selected = state.sections[0] || null;
+  renderCanvas(); renderSectionList(); renderSettings();
+  toast('🗑 Section removed');
+}
+
+/* Drag-to-reorder (HTML5 DnD) */
+let dragId = null;
+function attachDrag() {
+  document.querySelectorAll('.layer-row').forEach(row => {
+    row.addEventListener('dragstart', e => { dragId = row.dataset.id; row.classList.add('dragging'); });
+    row.addEventListener('dragend',   e => { row.classList.remove('dragging'); document.querySelectorAll('.layer-row').forEach(r=>r.classList.remove('drop-target')); });
+    row.addEventListener('dragover',  e => { e.preventDefault(); row.classList.add('drop-target'); });
+    row.addEventListener('dragleave', e => row.classList.remove('drop-target'));
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      const targetId = row.dataset.id;
+      if (!dragId || dragId === targetId) return;
+      const arr = state.sections;
+      arr.splice(arr.indexOf(dragId), 1);
+      arr.splice(arr.indexOf(targetId), 0, dragId);
+      renderCanvas(); renderSectionList();
+      flashSaved();
+    });
+  });
+}
+
+/* ============================================================
+   SELECTION + SETTINGS
+   ============================================================ */
+function selectSection(id) {
+  state.selected = id;
+  renderCanvas(); renderSectionList(); renderSettings();
+}
+
+/* Image editing — hero background, about/culture/team photos */
+const IMG_PRESETS = {
+  hero: [
+    'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?w=1200&q=80',
+    'https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=1200&q=80',
+    'https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=1200&q=80',
+    'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=1200&q=80'
+  ],
+  about: [
+    'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&q=80',
+    'https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=800&q=80',
+    'https://images.unsplash.com/photo-1600880292089-90a7e086ee0c?w=800&q=80',
+    'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?w=800&q=80'
+  ],
+  culture: [
+    'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=600&q=80',
+    'https://images.unsplash.com/photo-1600880292203-757bb62b4baf?w=600&q=80',
+    'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=600&q=80',
+    'https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=600&q=80'
+  ],
+  team: [
+    'https://i.pravatar.cc/120?img=25','https://i.pravatar.cc/120?img=15',
+    'https://i.pravatar.cc/120?img=51','https://i.pravatar.cc/120?img=60'
+  ],
+  default: [
+    'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=800&q=80',
+    'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=800&q=80',
+    'https://images.unsplash.com/photo-1600880292203-757bb62b4baf?w=800&q=80'
+  ]
+};
+function applyImg(sec, field, idx, val){
+  if(!val) return;
+  if(idx===null || idx===undefined) state.content[sec][field] = val;
+  else state.content[sec][field][idx] = val;
+  renderCanvas(); renderSettings(); flashSaved();
+}
+function uploadImg(sec, field, idx, el){
+  const f = el.files && el.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = e => applyImg(sec, field, idx, e.target.result);
+  r.readAsDataURL(f);
+}
+function imgSlot(sec, field, idx, label){
+  const cur = (idx===null||idx===undefined) ? state.content[sec][field] : state.content[sec][field][idx];
+  const uid = 'up-' + sec + '-' + field + '-' + (idx===null||idx===undefined ? 'x' : idx);
+  const ia = (idx===null||idx===undefined) ? 'null' : idx;
+  const presets = (IMG_PRESETS[sec] || IMG_PRESETS.default).slice(0,4);
+  return `
+  <div class="rounded-lg border border-slate-200 p-2.5 space-y-2">
+    ${label ? `<div class="text-[11px] font-medium text-slate-500">${label}</div>` : ''}
+    <div class="flex items-center gap-2">
+      <div class="w-14 h-12 rounded-md bg-slate-100 bg-cover bg-center flex-none ring-1 ring-slate-200" style="background-image:url('${cur}')"></div>
+      <div class="flex-1 space-y-1 min-w-0">
+        <input type="file" accept="image/*" id="${uid}" class="hidden" onchange="uploadImg('${sec}','${field}',${ia},this)">
+        <button onclick="document.getElementById('${uid}').click()" class="w-full text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-md py-1.5 hover:bg-indigo-100">⬆ Upload</button>
+        <input type="url" value="${esc(cur)}" onchange="applyImg('${sec}','${field}',${ia},this.value)" placeholder="or paste image URL" class="w-full text-[11px] px-2 py-1 border border-slate-200 rounded outline-none focus:border-indigo-400">
+      </div>
+    </div>
+    <div class="flex gap-1.5">
+      ${presets.map(u => `<button onclick="applyImg('${sec}','${field}',${ia},'${u}')" class="flex-1 h-7 rounded bg-cover bg-center ring-1 ring-slate-200 hover:ring-2 hover:ring-indigo-400" style="background-image:url('${u}')" title="Use this image"></button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function renderSettings() {
+  const id = state.selected;
+  const body = document.getElementById('settings-body');
+  if (!id) { body.innerHTML = '<p class="text-sm text-slate-400">Select a section to edit it.</p>'; return; }
+
+  let html = `<div class="flex items-center gap-2 pb-1">
+      <span class="w-6 h-6 grid place-items-center rounded bg-indigo-100 text-indigo-600 text-xs">${CATALOG[id].icon}</span>
+      <span class="font-semibold text-slate-800">${CATALOG[id].label}</span></div>`;
+
+  if (id === 'hero') {
+    const c = state.content.hero;
+    html += field('Headline',  `<input id="set-hero-headline" value="${esc(c.headline)}" oninput="updateText('hero','headline',this.value)" class="${inp}">`);
+    html += field('Sub-headline', `<textarea id="set-hero-subline" oninput="updateText('hero','subline',this.value)" rows="3" class="${inp}">${esc(c.subline)}</textarea>`);
+    html += field('Button text', `<input id="set-hero-cta" value="${esc(c.cta)}" oninput="updateText('hero','cta',this.value)" class="${inp}">`);
+    html += `<div class="text-xs font-semibold text-slate-400 uppercase tracking-wider pt-2">Background image</div>`;
+    html += imgSlot('hero','image',null,'');
+    html += note('Overlay tint &amp; button color inherit from your Brand Kit.');
+  } else if (id === 'jobs') {
+    html += field('ATS source', `<select onchange="toast('🔌 Re-connecting to '+this.value+'…')" class="${inp}">
+        <option>Manatal</option><option>BambooHR</option><option>Greenhouse</option><option>Lever</option></select>`);
+    html += `<div class="flex items-center justify-between text-sm py-2 px-3 bg-emerald-50 rounded-lg border border-emerald-100">
+        <span class="text-emerald-700">● Connected · 12 roles</span>
+        <button onclick="resync()" class="text-emerald-700 font-medium hover:underline">Re-sync</button></div>`;
+    html += toggle('Show filters bar', true);
+    html += toggle('Pin starred roles to top', true);
+    html += note('Roles sync automatically every 15 min. Close a role in your ATS and it disappears here.');
+  } else if (id === 'cta') {
+    const c = state.content.cta;
+    html += field('Heading', `<input id="set-cta-headline" value="${esc(c.headline)}" oninput="updateText('cta','headline',this.value)" class="${inp}">`);
+    html += field('Button text', `<input id="set-cta-cta" value="${esc(c.cta)}" oninput="updateText('cta','cta',this.value)" class="${inp}">`);
+  } else if (id.startsWith('genie')) {
+    const g = (state.genie || {})[id] || {};
+    const c = state.content[id] || {};
+    html += field('Section title', `<input value="${esc(c.title||'')}" oninput="state.content['${id}'].title=this.value; var n=document.querySelector('.cc-sec[data-id=&quot;${id}&quot;] h2'); if(n)n.innerText=this.value; flashSaved();" class="${inp}">`);
+    html += `<p class="text-xs text-violet-700 bg-violet-50 border border-violet-100 rounded-lg p-2.5 leading-relaxed">✨ Generated by Genie from “${escHtml(g.prompt||'')}” · <strong>${escHtml(g.layout||'')}</strong> layout. Edit any text right on the canvas — it already matches your Brand Kit.</p>`;
+  } else {
+    const c = state.content[id] || {};
+    if (c.title !== undefined)
+      html += field('Section title', `<input value="${esc(c.title)}" oninput="state.content['${id}'].title=this.value; var n=document.querySelector('.cc-sec[data-id=&quot;${id}&quot;] h2'); if(n)n.innerText=this.value; flashSaved();" class="${inp}">`);
+    if (c.image !== undefined) {
+      html += `<div class="text-xs font-semibold text-slate-400 uppercase tracking-wider pt-2">Image</div>`;
+      html += imgSlot(id, 'image', null, '');
+    }
+    if (Array.isArray(c.images)) {
+      html += `<div class="text-xs font-semibold text-slate-400 uppercase tracking-wider pt-2">Images (${c.images.length})</div>`;
+      html += c.images.map((u,i) => imgSlot(id, 'images', i, (id==='team'?'Member ':'Image ')+(i+1))).join('');
+    }
+    if (c.image === undefined && !Array.isArray(c.images))
+      html += note('This section automatically uses your Brand Kit colors, fonts, and spacing.');
+  }
+
+  // Common actions
+  html += `<div class="pt-3 mt-2 border-t border-slate-100 flex gap-2">
+      <button onclick="toggleVisible('${id}')" class="flex-1 py-2 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">${state.hidden[id]?'Show':'Hide'}</button>
+      <button onclick="removeSection('${id}')" class="flex-1 py-2 text-sm font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Delete</button>
+    </div>`;
+
+  body.innerHTML = html;
+}
+const inp = "mt-1 w-full text-sm px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-200 focus:border-indigo-400 outline-none";
+function field(label, control) { return `<label class="block"><span class="text-xs font-medium text-slate-500">${label}</span>${control}</label>`; }
+function note(t) { return `<p class="text-xs text-slate-400 bg-slate-50 rounded-lg p-2.5 leading-relaxed">${t}</p>`; }
+function toggle(label, on) {
+  return `<div class="flex items-center justify-between py-1.5">
+      <span class="text-sm text-slate-600">${label}</span>
+      <div class="switch ${on?'on':''}" onclick="this.classList.toggle('on'); flashSaved();"></div></div>`;
+}
+function esc(s){ return String(s).replace(/"/g,'&quot;'); }
+
+function resync() {
+  toast('🔄 Syncing with ManatalHR…');
+  setTimeout(() => toast('✓ 12 roles up to date'), 1100);
+}
+
+/* ============================================================
+   DEVICE / VIEW / PUBLISH
+   ============================================================ */
+function setDevice(d) {
+  state.device = d;
+  const w = { desktop:'100%', tablet:'834px', mobile:'390px' }[d];
+  document.getElementById('device-wrap').style.maxWidth = w;
+  document.querySelectorAll('.device-btn').forEach(b => {
+    b.classList.toggle('bg-white', b.dataset.device === d);
+    b.classList.toggle('shadow-sm', b.dataset.device === d);
+    b.classList.toggle('text-indigo-600', b.dataset.device === d);
+    b.classList.toggle('text-slate-400', b.dataset.device !== d);
+  });
+}
+function setView(v) {
+  state.view = v;
+  ['builder','assets','analytics'].forEach(x => document.getElementById('view-'+x).classList.toggle('hidden', x !== v));
+  document.querySelectorAll('.nav-tab').forEach(t => {
+    const on = t.dataset.nav === v;
+    t.classList.toggle('bg-white', on);
+    t.classList.toggle('shadow-sm', on);
+    t.classList.toggle('text-indigo-600', on);
+    t.classList.toggle('text-slate-500', !on);
+  });
+  if (v === 'assets') renderAssets();
+}
+function openPublish(){ document.getElementById('publish-modal').classList.remove('hidden'); setStatus(state.status); }
+function closePublish(){ document.getElementById('publish-modal').classList.add('hidden'); }
+function setStatus(s){
+  state.status = s;
+  const d = document.getElementById('status-draft'), l = document.getElementById('status-live');
+  d.className = 'flex-1 py-2 rounded-lg border text-sm font-medium ' + (s==='draft'?'border-indigo-500 bg-indigo-50 text-indigo-700':'border-slate-200 text-slate-500');
+  l.className = 'flex-1 py-2 rounded-lg border text-sm font-medium ' + (s==='live'?'border-emerald-500 bg-emerald-50 text-emerald-700':'border-slate-200 text-slate-500');
+}
+function publishNow(){
+  closePublish();
+  toast(state.status === 'live' ? '🎉 Published live to acmecorp.careerspage.io' : '💾 Saved as draft');
+}
+
+/* ============================================================
+   TEMPLATES + ANALYTICS render
+   ============================================================ */
+function renderTemplates() {
+  document.getElementById('template-grid').innerHTML = TEMPLATES.map((t,i) => `
+    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-lg hover:-translate-y-0.5 transition group">
+      <div class="h-44 p-3 flex flex-col gap-1.5" style="background:#F7F7F7">
+        <div style="height:38%; border-radius:6px; background:${state.brand.secondary}"></div>
+        <div class="flex gap-1.5" style="height:34%">
+          <div style="flex:1; border-radius:6px; background:#fff; border:1px solid #e5e7eb"></div>
+          <div style="flex:1; border-radius:6px; background:#fff; border:1px solid #e5e7eb"></div>
+        </div>
+        <div style="height:20%; border-radius:6px; background:${state.brand.primary}"></div>
+      </div>
+      <div class="p-4 flex items-center justify-between">
+        <div>
+          <div class="font-semibold text-slate-800">${t.name}</div>
+          <div class="text-xs text-slate-400">${t.tag}</div>
+        </div>
+        <button onclick="useTemplate(${i})" class="px-3 py-1.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg opacity-90 group-hover:opacity-100">Use →</button>
+      </div>
+    </div>`).join('');
+}
+function useTemplate(i) {
+  const t = TEMPLATES[i];
+  state.sections = [...t.order];
+  state.hidden = {};
+  state.selected = t.order[0];
+  renderCanvas(); renderSectionList(); renderSettings();
+  setView('builder');
+  toast(`✓ Loaded the “${t.name}” template`);
+}
+
+/* ============================================================
+   BRAND ASSETS — logo, brand kit, image library
+   ============================================================ */
+const DEFAULT_ASSETS = [
+  'https://images.unsplash.com/photo-1521737604893-d14cc237f11d?w=600&q=80',
+  'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=600&q=80',
+  'https://images.unsplash.com/photo-1600880292203-757bb62b4baf?w=600&q=80',
+  'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=600&q=80',
+  'https://images.unsplash.com/photo-1497366216548-37526070297c?w=600&q=80',
+  'https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=600&q=80'
+];
+const LOGO_SAMPLES = [
+  'https://placehold.co/240x90/1A1A2E/FFFFFF/png?text=ACME',
+  'https://placehold.co/240x90/FF6B6B/FFFFFF/png?text=acme.'
+];
+const BRAND_PRESETS = [
+  ['#FF6B6B','#1A1A2E','#F7F7F7'],
+  ['#2563EB','#0F172A','#F1F5F9'],
+  ['#059669','#064E3B','#ECFDF5'],
+  ['#7C3AED','#2E1065','#F5F3FF']
+];
+function setLogo(url){ state.assets.logo = url; if (state.view === 'assets') renderAssets(); flashSaved(); toast(url ? '🏷 Logo updated' : '🗑 Logo cleared'); }
+function uploadLogo(el){ const f = el.files && el.files[0]; if(!f) return; const r = new FileReader(); r.onload = e => setLogo(e.target.result); r.readAsDataURL(f); }
+function uploadAsset(el){ const f = el.files && el.files[0]; if(!f) return; const r = new FileReader(); r.onload = e => { state.assets.images.unshift(e.target.result); if (state.view === 'assets') renderAssets(); flashSaved(); toast('🖼 Added to your image library'); }; r.readAsDataURL(f); }
+function removeAsset(i){ state.assets.images.splice(i,1); if (state.view === 'assets') renderAssets(); flashSaved(); }
+function renderAssets(){
+  state.assets = state.assets || { logo:null, images: DEFAULT_ASSETS.slice() };
+  const body = document.getElementById('assets-body');
+  if (!body) return;
+  const b = state.brand, a = state.assets;
+  body.innerHTML = `
+  <div class="bg-white rounded-xl border border-slate-200 p-6">
+    <div class="flex items-center gap-2 mb-1"><h2 class="font-bold text-slate-900 text-lg">Brand Kit</h2>
+      <span class="text-[10px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full font-medium">Applied to every page</span></div>
+    <p class="text-sm text-slate-500 mb-5">Set it once — your logo, colors, and type flow into every section automatically.</p>
+    <div class="grid md:grid-cols-3 gap-6">
+      <div>
+        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Logo</div>
+        <div class="h-28 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 grid place-items-center overflow-hidden mb-2">
+          ${a.logo ? `<img src="${a.logo}" alt="logo" class="max-h-20 max-w-[85%] object-contain">` : `<div class="text-center text-slate-400"><div class="text-3xl">🖼️</div><div class="text-xs mt-1">No logo yet</div></div>`}
+        </div>
+        <input type="file" accept="image/*" id="up-logo" class="hidden" onchange="uploadLogo(this)">
+        <button onclick="document.getElementById('up-logo').click()" class="w-full text-sm font-medium text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg py-2 hover:bg-indigo-100">⬆ Upload logo</button>
+        <div class="flex items-center gap-2 mt-2">
+          <span class="text-[11px] text-slate-400">Samples:</span>
+          ${LOGO_SAMPLES.map(u=>`<button onclick="setLogo('${u}')" class="flex-1 h-9 rounded border border-slate-200 bg-white bg-center bg-no-repeat hover:ring-2 hover:ring-indigo-300" style="background-image:url('${u}'); background-size:contain"></button>`).join('')}
+          ${a.logo ? `<button onclick="setLogo(null)" class="text-[11px] text-slate-400 hover:text-red-500">Clear</button>` : ''}
+        </div>
+      </div>
+      <div>
+        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Colors</div>
+        ${['primary','secondary','accent'].map(k=>`
+          <label class="flex items-center justify-between text-sm mb-2">
+            <span class="text-slate-600 capitalize">${k}</span>
+            <span class="flex items-center gap-2">
+              <input id="ba-hex-${k}" type="text" value="${b[k]}" onchange="setBrand('${k}',this.value)" class="w-24 text-xs font-mono px-2 py-1 border border-slate-200 rounded text-right">
+              <input type="color" value="${b[k]}" oninput="setBrand('${k}',this.value)" class="w-8 h-8 rounded border border-slate-200 cursor-pointer">
+            </span></label>`).join('')}
+        <div class="flex gap-2 mt-3">
+          ${BRAND_PRESETS.map(p=>`<button onclick="applyPreset('${p[0]}','${p[1]}','${p[2]}')" title="Apply palette" class="flex-1 h-7 rounded-md overflow-hidden flex ring-1 ring-slate-200"><span class="flex-1" style="background:${p[0]}"></span><span class="flex-1" style="background:${p[1]}"></span><span class="flex-1" style="background:${p[2]}"></span></button>`).join('')}
+        </div>
+      </div>
+      <div>
+        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Typography</div>
+        <select onchange="setFont(this.value)" class="w-full text-sm px-2 py-2 border border-slate-200 rounded-lg bg-white">
+          ${['Poppins','Inter','DM Sans','Merriweather'].map(f=>`<option value="${f}" ${b.font===f?'selected':''}>${f}</option>`).join('')}
+        </select>
+        <div class="mt-3 rounded-lg border border-slate-200 p-4" style="font-family:'${b.font}',sans-serif">
+          <div style="font-weight:800; font-size:22px; color:${b.secondary}; line-height:1">Aa Bb Cc</div>
+          <div class="text-sm text-slate-500 mt-1">The quick brown fox jumps over the lazy dog.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-6">
+    <div class="flex items-center justify-between mb-1"><h2 class="font-bold text-slate-900 text-lg">Image Library</h2>
+      <span class="text-sm text-slate-400">${a.images.length} assets</span></div>
+    <p class="text-sm text-slate-500 mb-5">Upload brand photography once and reuse it across any section.</p>
+    <div class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+      <input type="file" accept="image/*" id="up-asset" class="hidden" onchange="uploadAsset(this)">
+      <button onclick="document.getElementById('up-asset').click()" class="aspect-[4/3] rounded-lg border-2 border-dashed border-slate-300 text-slate-400 hover:border-indigo-400 hover:text-indigo-500 grid place-items-center">
+        <div class="text-center"><div class="text-2xl leading-none">＋</div><div class="text-xs mt-1">Upload</div></div></button>
+      ${a.images.map((src,i)=>`<div class="relative group aspect-[4/3] rounded-lg bg-cover bg-center ring-1 ring-slate-200" style="background-image:url('${src}')">
+        <button onclick="removeAsset(${i})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-white/90 text-slate-500 hover:text-red-500 text-xs leading-none opacity-0 group-hover:opacity-100 shadow" title="Remove">×</button></div>`).join('')}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-6">
+    <h2 class="font-bold text-slate-900 text-lg mb-1">Starter templates</h2>
+    <p class="text-sm text-slate-500 mb-5">Prefer a head start? Load a layout pre-rendered in your brand.</p>
+    <div id="template-grid" class="grid grid-cols-2 md:grid-cols-3 gap-6"></div>
+  </div>`;
+  renderTemplates();
+}
+function renderAnalytics() {
+  const bars = [40,55,48,62,70,66,58,72,80,76,68,82,90,85,74,88,95,90,80,86,92,88,78,84,91,87,79,85,93,98];
+  document.getElementById('spark').innerHTML = bars.map(h => `<div style="flex:1; height:${h}%; border-radius:3px 3px 0 0; background:linear-gradient(to top,#6366f1,#a5b4fc);"></div>`).join('');
+  document.getElementById('roles-table').innerHTML = ROLES.map(r => `
+    <tr class="hover:bg-slate-50"><td class="py-3 px-5 font-medium text-slate-700">${r[0]}</td>
+      <td class="py-3 px-5 text-slate-600">${r[1].toLocaleString()}</td>
+      <td class="py-3 px-5 text-slate-600">${r[2]}</td>
+      <td class="py-3 px-5"><span class="text-emerald-600 font-medium">${r[3]}</span></td></tr>`).join('');
+}
+function exportCSV() {
+  const rows = [['Role','Views','Clicks','Apply Rate'], ...ROLES];
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type:'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'careerspage-analytics.csv'; a.click();
+  toast('⬇ Exported careerspage-analytics.csv');
+}
+
+/* ============================================================
+   CAREERSPAGE GENIE — text-to-SQL analytics assistant (prototype)
+   ============================================================ */
+const GENIE_KB = [
+  {
+    keys:['highest apply','best role','top role','top performing','best performing','highest converting','which role','best converting','converts best','convert best','role has the highest','strongest role'],
+    answer:`<strong>Senior Product Manager</strong> has the highest apply rate at <strong>26.2%</strong>, just ahead of Product Designer (24.0%).`,
+    sql:`SELECT role, apply_rate\nFROM job_performance\nORDER BY apply_rate DESC\nLIMIT 3;`,
+    table:{ cols:['Role','Apply rate'], rows:[['Senior Product Manager','26.2%'],['Product Designer','24.0%'],['Frontend Engineer','22.9%']] }
+  },
+  {
+    keys:['drop-off','drop off','biggest drop','funnel','leak','losing','lose candidates','where are we losing','abandon','fall off','drops off'],
+    answer:`The biggest leak is <strong>Job Clicks → Form Starts</strong>: 50% of candidates who click a role never start an application (8,200 → 4,100) — more than any other step.`,
+    sql:`SELECT stage, visitors,\n       ROUND(100.0 * (1 - visitors /\n         LAG(visitors) OVER (ORDER BY step)), 0) AS drop_pct\nFROM funnel\nWHERE period = 'last_30_days'\nORDER BY step;`,
+    table:{ cols:['Stage','Visitors','Drop'], rows:[['Page Views','12,400','—'],['Job Clicks','8,200','−34%'],['Form Starts','4,100','−50%'],['Submissions','2,900','−29%']] }
+  },
+  {
+    keys:['traffic source','top source','where is my traffic','where does my traffic','channel','linkedin','traffic come','top channel','best source','most traffic'],
+    answer:`<strong>LinkedIn</strong> is your top traffic source, driving <strong>41%</strong> of all sessions last month.`,
+    sql:`SELECT source,\n       ROUND(100.0 * sessions / SUM(sessions) OVER (), 0) AS pct\nFROM traffic_sources\nWHERE period = 'last_30_days'\nORDER BY sessions DESC\nLIMIT 1;`,
+    metric:{ value:'LinkedIn', label:'41% of all sessions' }
+  },
+  {
+    keys:['submission','applications','how many appl','total appl','applied','completed application','how many people applied'],
+    answer:`You collected <strong>2,900 submissions</strong> in the last 30 days, from 4,100 application starts — a 71% completion rate.`,
+    sql:`SELECT SUM(submissions) AS total_submissions\nFROM funnel\nWHERE period = 'last_30_days';`,
+    metric:{ value:'2,900', label:'submissions · last 30 days' }
+  },
+  {
+    keys:['ctr','click-through','click through','overall apply','average apply','apply click','overall conversion','apply rate overall'],
+    answer:`Your overall apply click-through rate is <strong>23.4%</strong> — 847 apply clicks across 12,400 page views.`,
+    sql:`SELECT ROUND(100.0 * SUM(apply_clicks)\n             / SUM(page_views), 1) AS apply_ctr\nFROM page_analytics\nWHERE period = 'last_30_days';`,
+    metric:{ value:'23.4%', label:'apply click-through rate' }
+  },
+  {
+    keys:['worst','lowest','underperform','weakest','data analyst','improve','needs work','poorly','least'],
+    answer:`<strong>Data Analyst</strong> is your weakest role — 1,800 views but only a 17.2% apply rate, well below the 22–26% on your other roles. A good candidate for A/B testing the JD or CTA.`,
+    sql:`SELECT role, page_views, apply_rate\nFROM job_performance\nORDER BY apply_rate ASC\nLIMIT 1;`,
+    table:{ cols:['Role','Views','Apply rate'], rows:[['Data Analyst','1,800','17.2%']] }
+  },
+  {
+    keys:['page view','total views','how many views','traffic last','visits','how much traffic','sessions'],
+    answer:`Your careers page had <strong>12,400 page views</strong> in the last 30 days, up 18% versus the prior period.`,
+    sql:`SELECT SUM(page_views) AS total_views\nFROM page_analytics\nWHERE period = 'last_30_days';`,
+    metric:{ value:'12,400', label:'page views · ▲ 18%' }
+  }
+];
+const GENIE_FALLBACK = {
+  fallback:true,
+  answer:`I can answer questions about <strong>page views, apply rates, traffic sources,</strong> and your <strong>conversion funnel</strong>. Try one of these 👇`,
+  sql:null
+};
+const GENIE_CHIPS = [
+  "Which role has the highest apply rate?",
+  "Where's the biggest drop-off in the funnel?",
+  "What's my top traffic source?",
+  "How many submissions last month?"
+];
+
+function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function genieScroll(){ const m=document.getElementById('genie-messages'); if(m) m.scrollTop=m.scrollHeight; }
+
+function genieInit(){
+  const m=document.getElementById('genie-messages');
+  if(!m || m.dataset.seeded) return;
+  m.dataset.seeded='1';
+  genieBot(`👋 Hi, I'm <strong>Careerspage Genie</strong>. Ask me anything about your careers-page analytics in plain English — I'll translate it to SQL and pull the answer.`);
+  genieChips();
+}
+function genieChips(){
+  const m=document.getElementById('genie-messages');
+  const wrap=document.createElement('div');
+  wrap.className='flex flex-col items-start gap-1.5 pl-9';
+  wrap.innerHTML=GENIE_CHIPS.map(c=>`<button onclick="genieAsk(this.textContent)" class="text-left text-[12px] text-violet-700 bg-white border border-violet-200 rounded-lg px-3 py-1.5 hover:bg-violet-50 shadow-sm">${c}</button>`).join('');
+  m.appendChild(wrap); genieScroll();
+}
+function genieUser(text){
+  const m=document.getElementById('genie-messages');
+  const d=document.createElement('div');
+  d.className='flex justify-end';
+  d.innerHTML=`<div class="max-w-[80%] bg-indigo-600 text-white text-[13px] rounded-2xl rounded-br-md px-3.5 py-2 shadow-sm">${escHtml(text)}</div>`;
+  m.appendChild(d); genieScroll();
+}
+function genieBotNode(){
+  const m=document.getElementById('genie-messages');
+  const row=document.createElement('div');
+  row.className='flex gap-2 items-start';
+  row.innerHTML=`<div class="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 grid place-items-center text-white text-xs flex-none">🧞</div><div class="genie-body flex-1 min-w-0 space-y-2"></div>`;
+  m.appendChild(row);
+  return row.querySelector('.genie-body');
+}
+function genieBubble(html){ return `<div class="bg-white border border-slate-200 rounded-2xl rounded-tl-md px-3.5 py-2.5 text-[13px] text-slate-700 leading-relaxed">${html}</div>`; }
+function genieBot(html){ genieBotNode().innerHTML = genieBubble(html); genieScroll(); }
+function genieRender(a){
+  let html=genieBubble(a.answer);
+  if(a.sql){
+    html+=`<div class="rounded-xl bg-slate-900 overflow-hidden border border-slate-700">
+        <div class="flex items-center justify-between px-3 py-1.5 border-b border-white/10">
+          <span class="text-[9px] uppercase tracking-wider text-violet-300 font-semibold">⚡ Generated SQL</span>
+          <span class="text-[9px] text-slate-500">ran in 0.3s</span>
+        </div>
+        <pre class="text-[11px] text-slate-100 whitespace-pre overflow-x-auto px-3 py-2.5 leading-relaxed" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${escHtml(a.sql)}</pre>
+      </div>`;
+  }
+  if(a.metric){
+    html+=`<div class="inline-flex flex-col bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-sm">
+        <span class="text-2xl font-bold text-slate-900">${a.metric.value}</span>
+        <span class="text-[11px] text-slate-500">${a.metric.label}</span></div>`;
+  }
+  if(a.table){
+    html+=`<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-[12px]"><thead class="bg-slate-50 text-slate-400"><tr>${a.table.cols.map(c=>`<th class="text-left font-medium px-3 py-1.5">${c}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${a.table.rows.map(r=>`<tr>${r.map((c,i)=>`<td class="px-3 py-1.5 ${i===0?'font-medium text-slate-700':'text-slate-600'}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  return html;
+}
+function genieMatch(q){
+  let best=null,bestScore=0;
+  for(const e of GENIE_KB){
+    let s=0; for(const k of e.keys){ if(q.includes(k)) s++; }
+    if(s>bestScore){ bestScore=s; best=e; }
+  }
+  return best || GENIE_FALLBACK;
+}
+function genieAsk(text){
+  if(!text || !text.trim()) return;
+  text=text.trim();
+  genieUser(text);
+  const body=genieBotNode();
+  body.innerHTML=`<div class="genie-think flex items-center gap-1.5 px-1 py-2"><span class="gd"></span><span class="gd"></span><span class="gd"></span></div>`;
+  genieScroll();
+  const ans=genieMatch(text.toLowerCase());
+  setTimeout(()=>{
+    body.innerHTML=genieRender(ans);
+    if(ans.fallback) genieChips();
+    genieScroll();
+  }, 780);
+}
+function genieSend(){
+  const ta=document.getElementById('genie-input');
+  const v=ta.value;
+  if(!v.trim()) return;
+  ta.value=''; ta.style.height='auto';
+  genieAsk(v);
+}
+
+/* ============================================================
+   GENIE SECTION BUILDER — natural language → new page section
+   ============================================================ */
+let genieSeq = 0;
+function genieBuildMsg(role, html){
+  const log = document.getElementById('genie-build-log');
+  const d = document.createElement('div');
+  if (role === 'user') { d.className = 'text-[11px] text-slate-700 bg-white border border-slate-200 rounded-lg px-2 py-1 ml-5'; d.textContent = html; }
+  else if (role === 'think') { d.className = 'text-[11px] text-violet-600 flex items-center gap-1.5 px-1'; d.innerHTML = `<span class="gd"></span><span class="gd"></span><span class="gd"></span><span>${escHtml(html)}</span>`; }
+  else { d.className = 'text-[11px] text-slate-700 bg-violet-100/70 rounded-lg px-2 py-1'; d.innerHTML = html; }
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  return d;
+}
+function genieTitle(s){
+  let t = s.trim();
+  t = t.replace(/^(add|create|make|build|insert|generate|i want|i'd like|we want|can you (add|create|build)|please (add|create|build))\b[:,]?\s*/i, '');
+  t = t.replace(/^(a|an|the)\s+/i, '');
+  t = t.replace(/^new\s+/i, '');
+  t = t.replace(/^section\s+(about|for|on|showing|showcasing|with|of|that lists|that shows)?\s*/i, '');
+  t = t.replace(/\bsections?\b/ig, '').replace(/[.?!"']+$/, '').trim();
+  if (!t) t = 'New Section';
+  t = t.split(/\s+/).slice(0, 6).join(' ');
+  t = t.replace(/\s+(and|or|of|for|about|with|to|in|on|the|a|an|&)$/i, '').trim();
+  return t.replace(/\b\w/g, c => c.toUpperCase());
+}
+function genieItems(layout){
+  if (layout === 'faq') return [
+    { q:'What does the application process look like?', a:'Apply online in under two minutes — no account needed. We review every application within five business days.' },
+    { q:'Do you support remote or hybrid work?', a:'Yes. Most roles are remote-first, with optional access to our regional hubs whenever you want them.' },
+    { q:'What benefits do you offer?', a:'Comprehensive health cover, a learning budget, equity for every employee, and generous paid time off.' },
+    { q:'How soon will I hear back?', a:'You\'ll get a status update at every stage — usually within a week of each conversation.' }
+  ];
+  if (layout === 'steps') return [
+    { t:'Apply',            d:'Submit your application in two minutes.' },
+    { t:'Intro call',       d:'A 30-minute chat with our talent team.' },
+    { t:'Skills interview', d:'Meet the hiring manager and dig into the craft.' },
+    { t:'Meet the team',    d:'See how we work and ask us anything.' },
+    { t:'Offer',            d:'We move fast — a decision within days.' }
+  ];
+  if (layout === 'perks') return [
+    ['🌍','Remote-first','Work from anywhere, async by default'],
+    ['🏖️','Generous PTO','Take the time you need to recharge'],
+    ['💪','Wellness stipend','$1,000 a year for your wellbeing'],
+    ['📚','Learning budget','$2,500 a year to grow your craft'],
+    ['📈','Equity for all','Every employee is an owner'],
+    ['👶','Parental leave','16 weeks, fully paid, for all parents']
+  ];
+  if (layout === 'stats') return [ ['600+','Team members'], ['14','Countries'], ['4.8★','Glassdoor rating'], ['92%','Offer acceptance'] ];
+  if (layout === 'callout') return { text:'We believe great teams are built on trust, curiosity, and care. Everyone belongs here — and we back it with action, not just words.' };
+  return { body:'This section was generated by Genie from your prompt. Swap in your own copy — every word is editable right on the canvas, and it already matches your brand kit.', image:'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?w=700&q=80' };
+}
+function genieGenerate(prompt){
+  state.genie = state.genie || {};
+  const id = 'genie' + (++genieSeq);
+  const p = prompt.toLowerCase();
+  let layout = 'text';
+  if (/(faq|q ?& ?a|question|frequently)/.test(p)) layout = 'faq';
+  else if (/(process|step|how to apply|stages|journey|pipeline|hiring process)/.test(p)) layout = 'steps';
+  else if (/(perk|benefit|why join|why work|reasons|what we offer|wellbeing|wellness)/.test(p)) layout = 'perks';
+  else if (/(stat|number|by the numbers|metric|impact|facts|figures)/.test(p)) layout = 'stats';
+  else if (/(mission|value|statement|diversity|d&i|dei|commitment|belief|vision|evp|inclusion|culture)/.test(p)) layout = 'callout';
+  const title = genieTitle(prompt);
+  state.genie[id] = { title, layout, prompt, items: genieItems(layout) };
+  state.content[id] = { title };
+  CATALOG[id] = { label: title.length > 17 ? title.slice(0,16) + '…' : title, icon:'✨' };
+  RENDERERS[id] = () => renderGenieSection(id);
+  return { id, title, layout };
+}
+function renderGenieSection(id){
+  const g = state.genie[id];
+  const t = (state.content[id] && state.content[id].title) || g.title;
+  const head = `<h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:var(--brand-secondary); margin:0 0 18px;">${escHtml(t)}</h2>`;
+  let inner;
+  if (g.layout === 'faq') {
+    inner = `<div style="padding:48px; background:#fff;">${head}<div style="display:flex; flex-direction:column; gap:12px;">
+      ${g.items.map(it => `<div style="border:1px solid #e5e7eb; border-radius:12px; padding:16px 20px;">
+        <div style="font-weight:700; color:var(--brand-secondary); font-size:15px; margin-bottom:4px;">${escHtml(it.q)}</div>
+        <div style="color:#6b7280; font-size:14px; line-height:1.55;">${escHtml(it.a)}</div></div>`).join('')}</div></div>`;
+  } else if (g.layout === 'steps') {
+    inner = `<div style="padding:48px; background:var(--brand-accent);">${head}<div style="display:grid; grid-template-columns:repeat(${Math.min(g.items.length,5)},1fr); gap:14px;">
+      ${g.items.map((it,i) => `<div style="background:#fff; border:1px solid #eef0f2; border-radius:12px; padding:18px;">
+        <div style="width:30px;height:30px;border-radius:50%; background:var(--brand-primary); color:#fff; font-weight:700; display:flex; align-items:center; justify-content:center; margin-bottom:10px;">${i+1}</div>
+        <div style="font-weight:700; color:var(--brand-secondary); font-size:14px;">${escHtml(it.t)}</div>
+        <div style="color:#6b7280; font-size:12.5px; margin-top:3px;">${escHtml(it.d)}</div></div>`).join('')}</div></div>`;
+  } else if (g.layout === 'perks') {
+    inner = `<div style="padding:48px; background:#fff;">${head}<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:16px;">
+      ${g.items.map(([ic,tt,dd]) => `<div style="border:1px solid #eef0f2; border-radius:12px; padding:20px; background:var(--brand-accent);">
+        <div style="font-size:24px; margin-bottom:8px;">${ic}</div>
+        <div style="font-weight:700; color:var(--brand-secondary); font-size:14px;">${escHtml(tt)}</div>
+        <div style="color:#6b7280; font-size:12.5px; margin-top:3px;">${escHtml(dd)}</div></div>`).join('')}</div></div>`;
+  } else if (g.layout === 'stats') {
+    inner = `<div style="padding:48px; background:var(--brand-secondary);">
+      <h2 style="font-family:var(--brand-font),sans-serif; font-weight:700; font-size:28px; color:#fff; margin:0 0 22px;">${escHtml(t)}</h2>
+      <div style="display:grid; grid-template-columns:repeat(${g.items.length},1fr); gap:20px;">
+        ${g.items.map(([n,l]) => `<div><div style="font-size:38px; font-weight:800; color:var(--brand-primary);">${escHtml(n)}</div><div style="color:rgba(255,255,255,.7); font-size:13px;">${escHtml(l)}</div></div>`).join('')}</div></div>`;
+  } else if (g.layout === 'callout') {
+    inner = `<div style="padding:56px 48px; text-align:center; background:var(--brand-accent);">
+      <h2 style="font-family:var(--brand-font),sans-serif; font-weight:800; font-size:26px; color:var(--brand-secondary); margin:0 auto 12px; max-width:680px;">${escHtml(t)}</h2>
+      <p style="color:#4b5563; font-size:16px; line-height:1.6; max-width:680px; margin:0 auto;">${escHtml(g.items.text)}</p></div>`;
+  } else {
+    inner = `<div style="padding:48px; background:#fff; display:grid; grid-template-columns:1.2fr 1fr; gap:32px; align-items:center;">
+      <div>${head}<p style="color:#4b5563; font-size:15px; line-height:1.6;">${escHtml(g.items.body)}</p></div>
+      <div style="height:200px; border-radius:14px; background:url('${g.items.image}') center/cover;"></div></div>`;
+  }
+  return wrap(id, inner);
+}
+function genieBuild(preset){
+  const ta = document.getElementById('genie-build-input');
+  const prompt = (preset || (ta ? ta.value : '') || '').trim();
+  if (!prompt) return;
+  if (!preset && ta) { ta.value = ''; ta.style.height = 'auto'; }
+  genieBuildMsg('user', prompt);
+  const thinking = genieBuildMsg('think', 'Genie is designing your section…');
+  setTimeout(() => {
+    const sec = genieGenerate(prompt);
+    state.sections.push(sec.id);
+    state.hidden[sec.id] = false;
+    state.selected = sec.id;
+    renderCanvas(); renderSectionList(); renderSettings();
+    const node = document.querySelector(`.cc-sec[data-id="${sec.id}"]`);
+    if (node) node.scrollIntoView({ behavior:'smooth', block:'center' });
+    thinking.remove();
+    genieBuildMsg('bot', `✓ Added <strong>${escHtml(sec.title)}</strong> — a ${sec.layout} section. It's live on your page and selected for editing.`);
+    toast(`✨ Genie added “${sec.title}”`);
+  }, 950);
+}
+
+/* ============================================================
+   UTIL
+   ============================================================ */
+let savedTimer;
+function flashSaved() {
+  const el = document.getElementById('save-state');
+  el.textContent = 'Saving…'; el.classList.add('text-indigo-500');
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => { el.textContent = 'All changes saved'; el.classList.remove('text-indigo-500'); }, 600);
+}
+function toast(msg) {
+  const host = document.getElementById('toast-host');
+  const el = document.createElement('div');
+  el.className = 'toast px-4 py-2.5 bg-slate-900 text-white text-sm font-medium rounded-xl shadow-xl';
+  el.textContent = msg;
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+function init() {
+  applyBrand();
+  renderCanvas();
+  renderSectionList();
+  renderLibrary();
+  renderSettings();
+  renderAssets();
+  renderAnalytics();
+  genieInit();
+  setDevice('desktop');
+  setView('builder');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePublish(); });
+init();
+</script>
+</body>
+</html>
